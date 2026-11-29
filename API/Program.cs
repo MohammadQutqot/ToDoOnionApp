@@ -1,15 +1,16 @@
 ﻿
+using API.Jobs;
 using API.Services;
 using core.Constants;
 using core.Entities;
 using core.Interfaces;
 using core.Services;
+using Hangfire;
 using Infra;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi;
 using Microsoft.OpenApi.Models;
 using System.Security.Claims;
 using System.Text;
@@ -19,9 +20,19 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 
+var connectionString = builder.Configuration
+    .GetConnectionString("DefaultConnection");
+
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(
-        builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(connectionString));
+
+builder.Services.AddHangfire(configuration => configuration
+    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+    .UseSimpleAssemblyNameTypeSerializer()
+    .UseRecommendedSerializerSettings()
+    .UseSqlServerStorage(connectionString));
+
+builder.Services.AddHangfireServer();
 
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
 {
@@ -107,6 +118,8 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<ITaskService, TaskService>();
 
+builder.Services.AddScoped<TaskReminderJob>();
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
@@ -148,7 +161,14 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+
+    app.UseHangfireDashboard("/hangfire");
 }
+
+RecurringJob.AddOrUpdate<TaskReminderJob>(
+    "task-reminders",
+    job => job.SendDueRemindersAsync(),
+    Cron.Minutely);
 
 app.UseHttpsRedirection();
 app.UseAuthentication();
