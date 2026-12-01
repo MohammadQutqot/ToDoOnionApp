@@ -118,6 +118,7 @@ builder.Services.AddScoped<ISoftDeleteCleanupRepository, SoftDeleteCleanupReposi
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+
 builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<ITaskReminderJob, TaskReminderJob>();
 builder.Services.AddScoped<ISoftDeleteCleanupJob, SoftDeleteCleanupJob>();
@@ -176,7 +177,7 @@ app.UseHangfireDashboard(
     {
         Authorization = new[]
         {
-            new HangfireAdminAuthorizationFilter()
+            new HangfireAdminAuthorizationFilter(app.Environment)
         }
     });
 
