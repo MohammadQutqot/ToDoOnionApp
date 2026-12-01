@@ -1,5 +1,5 @@
 ﻿
-using API.Jobs;
+using API.Filters;
 using API.Services;
 using core.Constants;
 using core.Entities;
@@ -113,12 +113,12 @@ builder.Services.AddSwaggerGen(options =>
 
 builder.Services.AddScoped(typeof(IRepository<>), typeof(GenericRepository<>));
 builder.Services.AddScoped<ITaskRepository, TaskRepository>();
+builder.Services.AddScoped<ITaskReminderRepository, TaskReminderRepository>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<ITaskService, TaskService>();
-
-builder.Services.AddScoped<TaskReminderJob>();
+builder.Services.AddScoped<ITaskReminderJob, TaskReminderJob>();
 
 var app = builder.Build();
 
@@ -161,18 +161,28 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
-
-    app.UseHangfireDashboard("/hangfire");
 }
 
-RecurringJob.AddOrUpdate<TaskReminderJob>(
+app.UseHttpsRedirection();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.UseHangfireDashboard(
+    "/hangfire",
+    new DashboardOptions
+    {
+        Authorization = new[]
+        {
+            new HangfireAdminAuthorizationFilter()
+        }
+    });
+
+RecurringJob.AddOrUpdate<ITaskReminderJob>(
     "task-reminders",
     job => job.SendDueRemindersAsync(),
     Cron.Minutely);
 
-app.UseHttpsRedirection();
-app.UseAuthentication();
-app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
