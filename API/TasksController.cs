@@ -20,7 +20,7 @@ namespace API.Controllers
         }
 
         [HttpPost("list")]
-        public async Task<ActionResult> GetList(
+        public async Task<ActionResult<PagedResult<TaskReadResource>>> GetList(
             [FromBody] TaskFilterResource filterResource)
         {
             var result = await _taskService.GetListAsync(filterResource);

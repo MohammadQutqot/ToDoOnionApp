@@ -9,18 +9,15 @@ namespace core.Services
     public class TaskService : ITaskService
     {
         private readonly ITaskRepository _taskRepository;
-        private readonly IRepository<TaskItem> _repository;
         private readonly IMapper _mapper;
         private readonly ICurrentUserService _currentUserService;
 
         public TaskService(
             ITaskRepository taskRepository,
-            IRepository<TaskItem> repository,
             IMapper mapper,
             ICurrentUserService currentUserService)
         {
             _taskRepository = taskRepository;
-            _repository = repository;
             _mapper = mapper;
             _currentUserService = currentUserService;
         }
@@ -40,16 +37,19 @@ namespace core.Services
             return task;
         }
 
-        public async Task<(List<TaskReadResource> Items, int TotalCount)> GetListAsync(
+        public async Task<PagedResult<TaskReadResource>> GetListAsync(
             TaskFilterResource filter)
         {
             var userId = _currentUserService.UserId;
 
             if (string.IsNullOrEmpty(userId))
-                return (new List<TaskReadResource>(), 0);
+                return new PagedResult<TaskReadResource>();
 
             var pageNumber = filter.PageNumber < 1 ? 1 : filter.PageNumber;
-            var pageSize = filter.PageSize < 1 ? 10 : filter.PageSize;
+
+            var pageSize = filter.PageSize < 1
+                ? 10
+                : Math.Min(filter.PageSize, 50);
 
             var (tasks, totalCount) = await _taskRepository.GetListAsync(
                 userId,
@@ -59,9 +59,11 @@ namespace core.Services
                 pageNumber,
                 pageSize);
 
-            var items = _mapper.Map<List<TaskReadResource>>(tasks);
-
-            return (items, totalCount);
+            return new PagedResult<TaskReadResource>
+            {
+                Items = _mapper.Map<List<TaskReadResource>>(tasks),
+                TotalCount = totalCount
+            };
         }
 
         public async Task<List<TaskReadResource>> CreateAsync(
@@ -83,7 +85,7 @@ namespace core.Services
                 createdTasks.Add(task);
             }
 
-            await _repository.SaveAsync();
+            await _taskRepository.SaveAsync();
 
             return _mapper.Map<List<TaskReadResource>>(createdTasks);
         }
@@ -108,8 +110,8 @@ namespace core.Services
 
             _mapper.Map(updateResource, task);
 
-            await _taskRepository.UpdateAsync(task);
-            await _repository.SaveAsync();
+            _taskRepository.Update(task);
+            await _taskRepository.SaveAsync();
 
             return true;
         }
@@ -121,8 +123,8 @@ namespace core.Services
             if (task == null)
                 return false;
 
-            await _taskRepository.DeleteAsync(task);
-            await _repository.SaveAsync();
+            _taskRepository.Delete(task);
+            await _taskRepository.SaveAsync();
 
             return true;
         }

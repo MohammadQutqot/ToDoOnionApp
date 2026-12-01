@@ -5,11 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Infra
 {
-    public class TaskRepository : ITaskRepository
+    public class TaskRepository : GenericRepository<TaskItem>, ITaskRepository
     {
         private readonly AppDbContext _context;
 
-        public TaskRepository(AppDbContext context)
+        public TaskRepository(AppDbContext context) : base(context)
         {
             _context = context;
         }
@@ -42,8 +42,8 @@ namespace Infra
             {
                 "title" => query.OrderBy(t => t.Title),
                 "title_desc" => query.OrderByDescending(t => t.Title),
-                "date" => query.OrderBy(t => t.Id),
-                "date_desc" => query.OrderByDescending(t => t.Id),
+                "id" => query.OrderBy(t => t.Id),
+                "id_desc" => query.OrderByDescending(t => t.Id),
                 _ => query.OrderBy(t => t.Id)
             };
 
@@ -53,48 +53,6 @@ namespace Infra
                 .ToListAsync();
 
             return (items, totalCount);
-        }
-
-        public async Task<TaskItem?> GetByIdAsync(int id)
-        {
-            return await _context.Tasks.FindAsync(id);
-        }
-
-        public async Task AddAsync(TaskItem task)
-        {
-            await _context.Tasks.AddAsync(task);
-        }
-
-        public Task UpdateAsync(TaskItem task)
-        {
-            _context.Tasks.Update(task);
-            return Task.CompletedTask;
-        }
-
-        public Task DeleteAsync(TaskItem task)
-        {
-            _context.Tasks.Remove(task);
-            return Task.CompletedTask;
-        }
-
-        public async Task<List<TaskItem>> GetAllAsync()
-        {
-            return await _context.Tasks.ToListAsync();
-        }
-
-        public void Update(TaskItem task)
-        {
-            _context.Tasks.Update(task);
-        }
-
-        public void Delete(TaskItem task)
-        {
-            _context.Tasks.Remove(task);
-        }
-
-        public async Task SaveAsync()
-        {
-            await _context.SaveChangesAsync();
         }
     }
 }
