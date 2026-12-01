@@ -1,12 +1,16 @@
-﻿using core.Entities;
+﻿
+using core.Entities;
 
-namespace core.Interfaces;
-
-public interface ITaskRepository
+namespace core.Interfaces
 {
-    Task<IReadOnlyList<TaskItem>> GetListAsync(string userId, string? title, bool? isCompleted);
-    Task<TaskItem?> GetByIdAsync(int id);
-    Task AddAsync(TaskItem task);
-    Task UpdateAsync(TaskItem task);
-    Task DeleteAsync(TaskItem task);
+    public interface ITaskRepository : IRepository<TaskItem>
+    {
+        Task<(IReadOnlyList<TaskItem> Items, int TotalCount)> GetListAsync(
+            string userId,
+            string? title,
+            bool? isCompleted,
+            string? sortBy,
+            int pageNumber,
+            int pageSize);
+    }
 }
