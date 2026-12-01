@@ -1,6 +1,7 @@
-﻿namespace core.Entities
+﻿
+namespace core.Entities
 {
-    public class Category
+    public class Category : BaseEntity
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;

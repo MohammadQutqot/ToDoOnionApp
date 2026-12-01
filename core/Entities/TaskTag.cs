@@ -1,6 +1,7 @@
-﻿namespace core.Entities
+﻿
+namespace core.Entities
 {
-    public class TaskTag
+    public class TaskTag : BaseEntity
     {
         public int TaskItemId { get; set; }
         public TaskItem TaskItem { get; set; } = null!;
