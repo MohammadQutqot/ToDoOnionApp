@@ -20,5 +20,8 @@ namespace core.Entities
         public TaskReminder? Reminder { get; set; }
 
         public ICollection<TaskTag> TaskTags { get; set; } = new List<TaskTag>();
+
+        public ICollection<TaskAttachment> Attachments { get; set; }
+            = new List<TaskAttachment>();
     }
 }
