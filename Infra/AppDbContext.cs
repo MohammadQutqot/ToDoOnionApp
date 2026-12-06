@@ -52,7 +52,7 @@ namespace Infra
                 .HasOne(t => t.Reminder)
                 .WithOne(r => r.TaskItem)
                 .HasForeignKey<TaskReminder>(r => r.TaskItemId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<TaskTag>()
                 .HasKey(tt => new { tt.TaskItemId, tt.TagId });
@@ -61,7 +61,7 @@ namespace Infra
                 .HasOne(tt => tt.TaskItem)
                 .WithMany(t => t.TaskTags)
                 .HasForeignKey(tt => tt.TaskItemId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<TaskTag>()
                 .HasOne(tt => tt.Tag)
@@ -75,6 +75,37 @@ namespace Infra
         {
             var now = DateTime.UtcNow;
             var userId = _currentUserService.UserId;
+
+            var deletedTasks = ChangeTracker
+                .Entries<TaskItem>()
+                .Where(e => e.State == EntityState.Deleted)
+                .Select(e => e.Entity)
+                .ToList();
+
+            foreach (var task in deletedTasks)
+            {
+                var reminders = await TaskReminders
+                    .IgnoreQueryFilters()
+                    .Where(r => r.TaskItemId == task.Id && !r.IsDeleted)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var reminder in reminders)
+                {
+                    reminder.IsDeleted = true;
+                    Entry(reminder).State = EntityState.Modified;
+                }
+
+                var taskTags = await TaskTags
+                    .IgnoreQueryFilters()
+                    .Where(tt => tt.TaskItemId == task.Id && !tt.IsDeleted)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var taskTag in taskTags)
+                {
+                    taskTag.IsDeleted = true;
+                    Entry(taskTag).State = EntityState.Modified;
+                }
+            }
 
             foreach (var entry in ChangeTracker.Entries<BaseEntity>())
             {
@@ -95,7 +126,6 @@ namespace Infra
                 else if (entry.State == EntityState.Deleted)
                 {
                     entry.State = EntityState.Modified;
-
                     entry.Entity.IsDeleted = true;
                     entry.Entity.UpdatedAt = now;
                     entry.Entity.UpdatedBy = userId;

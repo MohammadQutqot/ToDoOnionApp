@@ -114,14 +114,12 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.AddScoped(typeof(IRepository<>), typeof(GenericRepository<>));
 builder.Services.AddScoped<ITaskRepository, TaskRepository>();
 builder.Services.AddScoped<ITaskReminderRepository, TaskReminderRepository>();
-builder.Services.AddScoped<ISoftDeleteCleanupRepository, SoftDeleteCleanupRepository>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
 builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<ITaskReminderJob, TaskReminderJob>();
-builder.Services.AddScoped<ISoftDeleteCleanupJob, SoftDeleteCleanupJob>();
 
 var app = builder.Build();
 
@@ -185,11 +183,6 @@ RecurringJob.AddOrUpdate<ITaskReminderJob>(
     "task-reminders",
     job => job.SendDueRemindersAsync(),
     Cron.Minutely);
-
-RecurringJob.AddOrUpdate<ISoftDeleteCleanupJob>(
-    "soft-delete-cleanup",
-    job => job.CleanupAsync(),
-    Cron.Daily);
 
 app.MapControllers();
 

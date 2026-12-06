@@ -485,7 +485,7 @@ namespace Infra.Migrations
                     b.HasOne("core.Entities.TaskItem", "TaskItem")
                         .WithOne("Reminder")
                         .HasForeignKey("core.Entities.TaskReminder", "TaskItemId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("TaskItem");
@@ -502,7 +502,7 @@ namespace Infra.Migrations
                     b.HasOne("core.Entities.TaskItem", "TaskItem")
                         .WithMany("TaskTags")
                         .HasForeignKey("TaskItemId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Tag");
