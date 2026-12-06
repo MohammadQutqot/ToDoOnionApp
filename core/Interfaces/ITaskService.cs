@@ -1,11 +1,12 @@
-﻿using core.Entities;
+﻿
+using core.Entities;
 using core.Resources;
 
 namespace core.Interfaces
 {
     public interface ITaskService
     {
-        Task<(List<TaskReadResource> Items, int TotalCount)> GetListAsync(TaskFilterResource filter);
+        Task<PagedResult<TaskReadResource>> GetListAsync(TaskFilterResource filter);
 
         Task<List<TaskReadResource>> CreateAsync(TaskInsertResource[] resources);
 
