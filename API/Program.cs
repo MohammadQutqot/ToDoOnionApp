@@ -121,7 +121,9 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
 builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<ITaskReminderJob, TaskReminderJob>();
-builder.Services.AddScoped<ITaskAttachmentService, TaskAttachmentService>();
+
+builder.Services.AddScoped<ITaskAttachmentService, core.Services.TaskAttachmentService>();
+builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
 
 var app = builder.Build();
 

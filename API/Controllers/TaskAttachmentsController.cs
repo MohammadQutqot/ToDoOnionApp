@@ -1,5 +1,7 @@
 
+using AutoMapper;
 using core.Interfaces;
+using core.Resources;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,21 +13,24 @@ namespace API.Controllers
     public class TaskAttachmentsController : ControllerBase
     {
         private readonly ITaskAttachmentService _attachmentService;
-        private readonly IWebHostEnvironment _environment;
+        private readonly IFileStorageService _fileStorageService;
+        private readonly IMapper _mapper;
 
         public TaskAttachmentsController(
             ITaskAttachmentService attachmentService,
-            IWebHostEnvironment environment)
+            IFileStorageService fileStorageService,
+            IMapper mapper)
         {
             _attachmentService = attachmentService;
-            _environment = environment;
+            _fileStorageService = fileStorageService;
+            _mapper = mapper;
         }
 
         [HttpPost]
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> Upload(
             int taskId,
-            IFormFile file)
+            [FromForm] IFormFile file)
         {
             if (file == null || file.Length == 0)
                 return BadRequest("Please select a file.");
@@ -44,7 +49,10 @@ namespace API.Controllers
                 if (attachment == null)
                     return NotFound("Task not found.");
 
-                return Ok(attachment);
+                var resource =
+                    _mapper.Map<TaskAttachmentReadResource>(attachment);
+
+                return Ok(resource);
             }
             catch (InvalidOperationException ex)
             {
@@ -58,7 +66,10 @@ namespace API.Controllers
             var attachments =
                 await _attachmentService.GetByTaskIdAsync(taskId);
 
-            return Ok(attachments);
+            var resources =
+                _mapper.Map<List<TaskAttachmentReadResource>>(attachments);
+
+            return Ok(resources);
         }
 
         [HttpGet("{attachmentId:int}/download")]
@@ -72,19 +83,11 @@ namespace API.Controllers
             if (attachment == null || attachment.TaskItemId != taskId)
                 return NotFound();
 
-            var webRoot = _environment.WebRootPath
-                ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
+            var stream = await _fileStorageService.GetFileAsync(
+                attachment.FilePath);
 
-            var filePath = Path.Combine(
-                webRoot,
-                attachment.FilePath.Replace(
-                    '/', Path.DirectorySeparatorChar));
-
-            if (!System.IO.File.Exists(filePath))
+            if (stream == null)
                 return NotFound("File not found.");
-
-            var stream = new FileStream(
-                filePath, FileMode.Open, FileAccess.Read);
 
             return File(
                 stream,

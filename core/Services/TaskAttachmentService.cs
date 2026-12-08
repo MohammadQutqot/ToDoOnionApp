@@ -1,16 +1,15 @@
-
+﻿
 using core.Entities;
 using core.Interfaces;
-using Microsoft.AspNetCore.Hosting;
 
-namespace API.Services
+namespace core.Services
 {
     public class TaskAttachmentService : ITaskAttachmentService
     {
         private readonly ITaskAttachmentRepository _attachmentRepository;
         private readonly ITaskRepository _taskRepository;
         private readonly ICurrentUserService _currentUserService;
-        private readonly IWebHostEnvironment _environment;
+        private readonly IFileStorageService _fileStorageService;
 
         private const long MaxFileSize = 10 * 1024 * 1024;
 
@@ -25,12 +24,12 @@ namespace API.Services
             ITaskAttachmentRepository attachmentRepository,
             ITaskRepository taskRepository,
             ICurrentUserService currentUserService,
-            IWebHostEnvironment environment)
+            IFileStorageService fileStorageService)
         {
             _attachmentRepository = attachmentRepository;
             _taskRepository = taskRepository;
             _currentUserService = currentUserService;
-            _environment = environment;
+            _fileStorageService = fileStorageService;
         }
 
         public async Task<TaskAttachment?> UploadAsync(
@@ -63,20 +62,13 @@ namespace API.Services
 
             var storedFileName = $"{Guid.NewGuid()}{extension}";
 
-            var uploadsFolder = Path.Combine(
-                _environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot"),
-                "uploads",
-                "tasks",
-                taskId.ToString());
+            var folderPath = Path.Combine(
+                "uploads", "tasks", taskId.ToString());
 
-            Directory.CreateDirectory(uploadsFolder);
-
-            var fullPath = Path.Combine(uploadsFolder, storedFileName);
-
-            await using (var file = new FileStream(fullPath, FileMode.Create))
-            {
-                await fileStream.CopyToAsync(file);
-            }
+            var relativePath = await _fileStorageService.SaveFileAsync(
+                fileStream,
+                storedFileName,
+                folderPath);
 
             var attachment = new TaskAttachment
             {
@@ -84,11 +76,9 @@ namespace API.Services
                 StoredFileName = storedFileName,
                 ContentType = contentType,
                 FileSize = fileSize,
-                FilePath = Path.Combine(
-                    "uploads", "tasks", taskId.ToString(), storedFileName)
+                FilePath = relativePath,
+                TaskItemId = taskId
             };
-
-            attachment.TaskItemId = taskId;
 
             await _attachmentRepository.AddAsync(attachment);
             await _attachmentRepository.SaveAsync();
@@ -118,7 +108,8 @@ namespace API.Services
             if (string.IsNullOrEmpty(userId))
                 return null;
 
-            var attachment = await _attachmentRepository.GetByIdAsync(attachmentId);
+            var attachment =
+                await _attachmentRepository.GetByIdAsync(attachmentId);
 
             if (attachment == null)
                 return null;
@@ -138,13 +129,6 @@ namespace API.Services
 
             if (attachment == null)
                 return false;
-
-            var fullPath = Path.Combine(
-                _environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot"),
-                attachment.FilePath);
-
-            if (File.Exists(fullPath))
-                File.Delete(fullPath);
 
             _attachmentRepository.Delete(attachment);
             await _attachmentRepository.SaveAsync();
