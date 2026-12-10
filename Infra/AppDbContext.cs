@@ -3,6 +3,7 @@ using core.Entities;
 using core.Interfaces;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace Infra
 {
@@ -23,6 +24,7 @@ namespace Infra
         public DbSet<Tag> Tags { get; set; }
         public DbSet<TaskTag> TaskTags { get; set; }
         public DbSet<TaskAttachment> TaskAttachments { get; set; }
+        public DbSet<AuditLog> AuditLogs { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -86,6 +88,7 @@ namespace Infra
             var now = DateTime.UtcNow;
             var userId = _currentUserService.UserId;
 
+            // Handle soft deletion of related entities.
             var deletedTasks = ChangeTracker
                 .Entries<TaskItem>()
                 .Where(e => e.State == EntityState.Deleted)
@@ -128,6 +131,7 @@ namespace Infra
                 }
             }
 
+            // Apply audit fields and convert deletes to soft deletes.
             foreach (var entry in ChangeTracker.Entries<BaseEntity>())
             {
                 if (entry.State == EntityState.Added)
@@ -153,7 +157,77 @@ namespace Infra
                 }
             }
 
-            return await base.SaveChangesAsync(cancellationToken);
+            // Capture changes before saving.
+            var auditEntries = ChangeTracker
+                .Entries<BaseEntity>()
+                .Where(e =>
+                    e.State == EntityState.Added ||
+                    e.State == EntityState.Modified)
+                .Select(entry =>
+                {
+                    var action = entry.State == EntityState.Added
+                        ? "Create"
+                        : entry.Property(e => e.IsDeleted).OriginalValue == false
+                          && entry.Entity.IsDeleted
+                            ? "Delete"
+                            : "Update";
+
+                    var oldValues = entry.State == EntityState.Added
+                        ? null
+                        : JsonSerializer.Serialize(
+                            entry.Properties.ToDictionary(
+                                p => p.Metadata.Name,
+                                p => p.OriginalValue));
+
+                    var newValues = JsonSerializer.Serialize(
+                        entry.Properties.ToDictionary(
+                            p => p.Metadata.Name,
+                            p => p.CurrentValue));
+
+                    return new
+                    {
+                        Entry = entry,
+                        Action = action,
+                        OldValues = oldValues,
+                        NewValues = newValues,
+                        EntityName = entry.Metadata.ClrType.Name
+                    };
+                })
+                .ToList();
+
+            // Save the actual entity changes first.
+            var result = await base.SaveChangesAsync(cancellationToken);
+
+            // Create audit records after generated IDs are available.
+            foreach (var auditEntry in auditEntries)
+            {
+                var primaryKey = auditEntry.Entry.Metadata.FindPrimaryKey();
+
+                var entityId = primaryKey == null
+                    ? string.Empty
+                    : string.Join(
+                        "|",
+                        primaryKey.Properties.Select(
+                            p => auditEntry.Entry.Property(p.Name).CurrentValue));
+
+                AuditLogs.Add(new AuditLog
+                {
+                    EntityName = auditEntry.EntityName,
+                    EntityId = entityId,
+                    Action = auditEntry.Action,
+                    OldValues = auditEntry.OldValues,
+                    NewValues = auditEntry.NewValues,
+                    ChangedBy = userId,
+                    ChangedAt = now
+                });
+            }
+
+            if (auditEntries.Count > 0)
+            {
+                await base.SaveChangesAsync(cancellationToken);
+            }
+
+            return result;
         }
     }
 }
