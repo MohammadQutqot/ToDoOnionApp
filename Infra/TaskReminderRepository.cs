@@ -5,11 +5,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Infra
 {
-    public class TaskReminderRepository : GenericRepository<TaskReminder>, ITaskReminderRepository
+    public class TaskReminderRepository
+        : GenericRepository<TaskReminder>, ITaskReminderRepository
     {
         private readonly AppDbContext _context;
 
-        public TaskReminderRepository(AppDbContext context) : base(context)
+        public TaskReminderRepository(AppDbContext context)
+            : base(context)
         {
             _context = context;
         }
@@ -23,11 +25,6 @@ namespace Infra
                     r.RemindAt <= utcNow &&
                     !r.TaskItem.IsCompleted)
                 .ToListAsync();
-        }
-
-        public async Task SaveChangesAsync()
-        {
-            await _context.SaveChangesAsync();
         }
     }
 }

@@ -1,4 +1,5 @@
-﻿using core.Interfaces;
+﻿
+using core.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infra

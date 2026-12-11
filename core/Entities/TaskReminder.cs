@@ -1,6 +1,7 @@
-﻿namespace core.Entities
+﻿
+namespace core.Entities
 {
-    public class TaskReminder
+    public class TaskReminder : BaseEntity
     {
         public int Id { get; set; }
         public DateTime RemindAt { get; set; }

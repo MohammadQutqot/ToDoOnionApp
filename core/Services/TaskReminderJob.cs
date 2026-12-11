@@ -6,21 +6,21 @@ namespace core.Services
 {
     public class TaskReminderJob : ITaskReminderJob
     {
-        private readonly ITaskReminderRepository _reminderRepository;
+        private readonly ITaskReminderRepository _repository;
         private readonly ILogger<TaskReminderJob> _logger;
 
         public TaskReminderJob(
-            ITaskReminderRepository reminderRepository,
+            ITaskReminderRepository repository,
             ILogger<TaskReminderJob> logger)
         {
-            _reminderRepository = reminderRepository;
+            _repository = repository;
             _logger = logger;
         }
 
         public async Task SendDueRemindersAsync()
         {
-            var reminders = await _reminderRepository
-                .GetDueRemindersAsync(DateTime.UtcNow);
+            var reminders = await _repository.GetDueRemindersAsync(
+                DateTime.UtcNow);
 
             foreach (var reminder in reminders)
             {
@@ -30,15 +30,12 @@ namespace core.Services
                     reminder.TaskItem.Id);
 
                 reminder.IsSent = true;
+                _repository.Update(reminder);
             }
 
             if (reminders.Count > 0)
             {
-                await _reminderRepository.SaveChangesAsync();
-
-                _logger.LogInformation(
-                    "{Count} task reminders processed.",
-                    reminders.Count);
+                await _repository.SaveAsync();
             }
         }
     }

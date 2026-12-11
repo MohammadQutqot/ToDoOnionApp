@@ -1,8 +1,9 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
+﻿
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace core.Entities
 {
-    public class TaskItem
+    public class TaskItem : BaseEntity
     {
         public int Id { get; set; }
         public string Title { get; set; } = string.Empty;
@@ -12,11 +13,15 @@ namespace core.Entities
 
         [ForeignKey(nameof(UserId))]
         public ApplicationUser? User { get; set; }
+
         public int? CategoryId { get; set; }
         public Category? Category { get; set; }
 
         public TaskReminder? Reminder { get; set; }
 
         public ICollection<TaskTag> TaskTags { get; set; } = new List<TaskTag>();
+
+        public ICollection<TaskAttachment> Attachments { get; set; }
+            = new List<TaskAttachment>();
     }
 }

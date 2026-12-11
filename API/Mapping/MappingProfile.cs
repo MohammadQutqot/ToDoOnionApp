@@ -1,6 +1,7 @@
+
 using AutoMapper;
 using core.Entities;
-using core.Resources; 
+using core.Resources;
 
 namespace API.Mapping
 {
@@ -10,6 +11,8 @@ namespace API.Mapping
         {
             CreateMap<TaskItem, TaskReadResource>();
             CreateMap<TaskUpdateResource, TaskItem>();
+
+            CreateMap<TaskAttachment, TaskAttachmentReadResource>();
         }
     }
 }
