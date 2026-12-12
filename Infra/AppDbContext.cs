@@ -88,146 +88,177 @@ namespace Infra
             var now = DateTime.UtcNow;
             var userId = _currentUserService.UserId;
 
-            // Handle soft deletion of related entities.
-            var deletedTasks = ChangeTracker
-                .Entries<TaskItem>()
-                .Where(e => e.State == EntityState.Deleted)
-                .Select(e => e.Entity)
-                .ToList();
+            var transaction = Database.CurrentTransaction == null
+                ? await Database.BeginTransactionAsync(cancellationToken)
+                : null;
 
-            foreach (var task in deletedTasks)
+            try
             {
-                var reminders = await TaskReminders
-                    .IgnoreQueryFilters()
-                    .Where(r => r.TaskItemId == task.Id && !r.IsDeleted)
-                    .ToListAsync(cancellationToken);
+                var deletedTasks = ChangeTracker
+                    .Entries<TaskItem>()
+                    .Where(e => e.State == EntityState.Deleted)
+                    .Select(e => e.Entity)
+                    .ToList();
 
-                foreach (var reminder in reminders)
+                foreach (var task in deletedTasks)
                 {
-                    reminder.IsDeleted = true;
-                    Entry(reminder).State = EntityState.Modified;
+                    var reminders = await TaskReminders
+                        .IgnoreQueryFilters()
+                        .Where(r =>
+                            r.TaskItemId == task.Id &&
+                            !r.IsDeleted)
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var reminder in reminders)
+                    {
+                        reminder.IsDeleted = true;
+                        Entry(reminder).State = EntityState.Modified;
+                    }
+
+                    var taskTags = await TaskTags
+                        .IgnoreQueryFilters()
+                        .Where(tt =>
+                            tt.TaskItemId == task.Id &&
+                            !tt.IsDeleted)
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var taskTag in taskTags)
+                    {
+                        taskTag.IsDeleted = true;
+                        Entry(taskTag).State = EntityState.Modified;
+                    }
+
+                    var attachments = await TaskAttachments
+                        .IgnoreQueryFilters()
+                        .Where(a =>
+                            a.TaskItemId == task.Id &&
+                            !a.IsDeleted)
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var attachment in attachments)
+                    {
+                        attachment.IsDeleted = true;
+                        Entry(attachment).State = EntityState.Modified;
+                    }
                 }
 
-                var taskTags = await TaskTags
-                    .IgnoreQueryFilters()
-                    .Where(tt => tt.TaskItemId == task.Id && !tt.IsDeleted)
-                    .ToListAsync(cancellationToken);
-
-                foreach (var taskTag in taskTags)
+                foreach (var entry in ChangeTracker.Entries<BaseEntity>())
                 {
-                    taskTag.IsDeleted = true;
-                    Entry(taskTag).State = EntityState.Modified;
+                    if (entry.State == EntityState.Added)
+                    {
+                        entry.Entity.CreatedAt = now;
+                        entry.Entity.CreatedBy = userId;
+                        entry.Entity.IsDeleted = false;
+                    }
+                    else if (entry.State == EntityState.Modified)
+                    {
+                        entry.Entity.UpdatedAt = now;
+                        entry.Entity.UpdatedBy = userId;
+
+                        entry.Property(e => e.CreatedAt).IsModified = false;
+                        entry.Property(e => e.CreatedBy).IsModified = false;
+                    }
+                    else if (entry.State == EntityState.Deleted)
+                    {
+                        entry.State = EntityState.Modified;
+                        entry.Entity.IsDeleted = true;
+                        entry.Entity.UpdatedAt = now;
+                        entry.Entity.UpdatedBy = userId;
+                    }
                 }
 
-                var attachments = await TaskAttachments
-                    .IgnoreQueryFilters()
-                    .Where(a => a.TaskItemId == task.Id && !a.IsDeleted)
-                    .ToListAsync(cancellationToken);
+                var auditEntries = ChangeTracker
+                    .Entries<BaseEntity>()
+                    .Where(e =>
+                        e.State == EntityState.Added ||
+                        e.State == EntityState.Modified)
+                    .Select(entry =>
+                    {
+                        var action = entry.State == EntityState.Added
+                            ? "Create"
+                            : entry.Property(e => e.IsDeleted).OriginalValue == false
+                              && entry.Entity.IsDeleted
+                                ? "Delete"
+                                : "Update";
 
-                foreach (var attachment in attachments)
-                {
-                    attachment.IsDeleted = true;
-                    Entry(attachment).State = EntityState.Modified;
-                }
-            }
+                        var oldValues = entry.State == EntityState.Added
+                            ? null
+                            : JsonSerializer.Serialize(
+                                entry.Properties.ToDictionary(
+                                    p => p.Metadata.Name,
+                                    p => p.OriginalValue));
 
-            // Apply audit fields and convert deletes to soft deletes.
-            foreach (var entry in ChangeTracker.Entries<BaseEntity>())
-            {
-                if (entry.State == EntityState.Added)
-                {
-                    entry.Entity.CreatedAt = now;
-                    entry.Entity.CreatedBy = userId;
-                    entry.Entity.IsDeleted = false;
-                }
-                else if (entry.State == EntityState.Modified)
-                {
-                    entry.Entity.UpdatedAt = now;
-                    entry.Entity.UpdatedBy = userId;
-
-                    entry.Property(e => e.CreatedAt).IsModified = false;
-                    entry.Property(e => e.CreatedBy).IsModified = false;
-                }
-                else if (entry.State == EntityState.Deleted)
-                {
-                    entry.State = EntityState.Modified;
-                    entry.Entity.IsDeleted = true;
-                    entry.Entity.UpdatedAt = now;
-                    entry.Entity.UpdatedBy = userId;
-                }
-            }
-
-            // Capture changes before saving.
-            var auditEntries = ChangeTracker
-                .Entries<BaseEntity>()
-                .Where(e =>
-                    e.State == EntityState.Added ||
-                    e.State == EntityState.Modified)
-                .Select(entry =>
-                {
-                    var action = entry.State == EntityState.Added
-                        ? "Create"
-                        : entry.Property(e => e.IsDeleted).OriginalValue == false
-                          && entry.Entity.IsDeleted
-                            ? "Delete"
-                            : "Update";
-
-                    var oldValues = entry.State == EntityState.Added
-                        ? null
-                        : JsonSerializer.Serialize(
+                        var newValues = JsonSerializer.Serialize(
                             entry.Properties.ToDictionary(
                                 p => p.Metadata.Name,
-                                p => p.OriginalValue));
+                                p => p.CurrentValue));
 
-                    var newValues = JsonSerializer.Serialize(
-                        entry.Properties.ToDictionary(
-                            p => p.Metadata.Name,
-                            p => p.CurrentValue));
+                        return new
+                        {
+                            Entry = entry,
+                            Action = action,
+                            OldValues = oldValues,
+                            NewValues = newValues,
+                            EntityName = entry.Metadata.ClrType.Name
+                        };
+                    })
+                    .ToList();
 
-                    return new
-                    {
-                        Entry = entry,
-                        Action = action,
-                        OldValues = oldValues,
-                        NewValues = newValues,
-                        EntityName = entry.Metadata.ClrType.Name
-                    };
-                })
-                .ToList();
+                var result = await base.SaveChangesAsync(cancellationToken);
 
-            // Save the actual entity changes first.
-            var result = await base.SaveChangesAsync(cancellationToken);
-
-            // Create audit records after generated IDs are available.
-            foreach (var auditEntry in auditEntries)
-            {
-                var primaryKey = auditEntry.Entry.Metadata.FindPrimaryKey();
-
-                var entityId = primaryKey == null
-                    ? string.Empty
-                    : string.Join(
-                        "|",
-                        primaryKey.Properties.Select(
-                            p => auditEntry.Entry.Property(p.Name).CurrentValue));
-
-                AuditLogs.Add(new AuditLog
+                foreach (var auditEntry in auditEntries)
                 {
-                    EntityName = auditEntry.EntityName,
-                    EntityId = entityId,
-                    Action = auditEntry.Action,
-                    OldValues = auditEntry.OldValues,
-                    NewValues = auditEntry.NewValues,
-                    ChangedBy = userId,
-                    ChangedAt = now
-                });
-            }
+                    var primaryKey = auditEntry.Entry.Metadata.FindPrimaryKey();
 
-            if (auditEntries.Count > 0)
+                    var entityId = primaryKey == null
+                        ? string.Empty
+                        : string.Join(
+                            "|",
+                            primaryKey.Properties.Select(
+                                p => auditEntry.Entry
+                                    .Property(p.Name)
+                                    .CurrentValue));
+
+                    AuditLogs.Add(new AuditLog
+                    {
+                        EntityName = auditEntry.EntityName,
+                        EntityId = entityId,
+                        Action = auditEntry.Action,
+                        OldValues = auditEntry.OldValues,
+                        NewValues = auditEntry.NewValues,
+                        ChangedBy = userId,
+                        ChangedAt = now
+                    });
+                }
+
+                if (auditEntries.Count > 0)
+                {
+                    await base.SaveChangesAsync(cancellationToken);
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
+
+                return result;
+            }
+            catch
             {
-                await base.SaveChangesAsync(cancellationToken);
-            }
+                if (transaction != null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                }
 
-            return result;
+                throw;
+            }
+            finally
+            {
+                if (transaction != null)
+                {
+                    await transaction.DisposeAsync();
+                }
+            }
         }
     }
 }

@@ -12,5 +12,11 @@ namespace core.Interfaces
             string? sortBy,
             int pageNumber,
             int pageSize);
+
+        Task<IReadOnlyList<TaskItem>> GetTasksForExportAsync(
+            string userId,
+            string? title,
+            bool? isCompleted,
+            string? sortBy);
     }
 }
