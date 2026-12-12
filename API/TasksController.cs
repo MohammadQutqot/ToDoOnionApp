@@ -27,6 +27,19 @@ namespace API.Controllers
             return Ok(result);
         }
 
+        [HttpGet("export")]
+        public async Task<IActionResult> ExportTasks(
+            [FromQuery] TaskFilterResource filterResource)
+        {
+            var fileContents = await _taskService.ExportTasksToExcelAsync(
+                filterResource);
+
+            return File(
+                fileContents,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "MyTasks.xlsx");
+        }
+
         [HttpPost("bulk")]
         public async Task<ActionResult<List<TaskReadResource>>> BulkPost(
             [FromBody] TaskInsertResource[] resources)
