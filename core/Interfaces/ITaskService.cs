@@ -16,6 +16,6 @@ namespace core.Interfaces
 
         Task<bool> DeleteAsync(int id);
 
-        Task<byte[]> ExportTasksToExcelAsync(TaskFilterResource filter);
+        Task<List<TaskItem>> GetTasksForExportAsync(TaskFilterResource filter);
     }
 }

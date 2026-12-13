@@ -13,10 +13,14 @@ namespace API.Controllers
     public class TasksController : ControllerBase
     {
         private readonly ITaskService _taskService;
+        private readonly IExcelExportService _excelExportService;
 
-        public TasksController(ITaskService taskService)
+        public TasksController(
+            ITaskService taskService,
+            IExcelExportService excelExportService)
         {
             _taskService = taskService;
+            _excelExportService = excelExportService;
         }
 
         [HttpPost("list")]
@@ -31,8 +35,10 @@ namespace API.Controllers
         public async Task<IActionResult> ExportTasks(
             [FromQuery] TaskFilterResource filterResource)
         {
-            var fileContents = await _taskService.ExportTasksToExcelAsync(
+            var tasks = await _taskService.GetTasksForExportAsync(
                 filterResource);
+
+            var fileContents = _excelExportService.ExportTasks(tasks);
 
             return File(
                 fileContents,
