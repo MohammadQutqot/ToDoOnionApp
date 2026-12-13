@@ -3,6 +3,7 @@ using AutoMapper;
 using core.Entities;
 using core.Interfaces;
 using core.Resources;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace core.Services
 {
@@ -11,15 +12,43 @@ namespace core.Services
         private readonly ITaskRepository _taskRepository;
         private readonly IMapper _mapper;
         private readonly ICurrentUserService _currentUserService;
+        private readonly IMemoryCache _memoryCache;
+
+        private static readonly TimeSpan CacheDuration =
+            TimeSpan.FromMinutes(5);
 
         public TaskService(
             ITaskRepository taskRepository,
             IMapper mapper,
-            ICurrentUserService currentUserService)
+            ICurrentUserService currentUserService,
+            IMemoryCache memoryCache)
         {
             _taskRepository = taskRepository;
             _mapper = mapper;
             _currentUserService = currentUserService;
+            _memoryCache = memoryCache;
+        }
+
+        private long GetUserCacheVersion(string userId)
+        {
+            return _memoryCache.GetOrCreate(
+                $"Tasks:Version:{userId}",
+                entry =>
+                {
+                    entry.AbsoluteExpirationRelativeToNow = CacheDuration;
+                    return 0L;
+                });
+        }
+
+        private void InvalidateUserCache(string userId)
+        {
+            var versionKey = $"Tasks:Version:{userId}";
+            var currentVersion = GetUserCacheVersion(userId);
+
+            _memoryCache.Set(
+                versionKey,
+                currentVersion + 1,
+                CacheDuration);
         }
 
         private async Task<TaskItem?> GetUserTaskAsync(int id)
@@ -51,19 +80,32 @@ namespace core.Services
                 ? 10
                 : Math.Min(filter.PageSize, 50);
 
-            var (tasks, totalCount) = await _taskRepository.GetListAsync(
-                userId,
-                filter.Title,
-                filter.IsCompleted,
-                filter.SortBy,
-                pageNumber,
-                pageSize);
+            var cacheVersion = GetUserCacheVersion(userId);
 
-            return new PagedResult<TaskReadResource>
-            {
-                Items = _mapper.Map<List<TaskReadResource>>(tasks),
-                TotalCount = totalCount
-            };
+            var cacheKey =
+                $"Tasks:List:{userId}:{cacheVersion}:{filter.Title}:{filter.IsCompleted}:{filter.SortBy}:{pageNumber}:{pageSize}";
+
+            return await _memoryCache.GetOrCreateAsync(
+                cacheKey,
+                async entry =>
+                {
+                    entry.AbsoluteExpirationRelativeToNow = CacheDuration;
+
+                    var (tasks, totalCount) =
+                        await _taskRepository.GetListAsync(
+                            userId,
+                            filter.Title,
+                            filter.IsCompleted,
+                            filter.SortBy,
+                            pageNumber,
+                            pageSize);
+
+                    return new PagedResult<TaskReadResource>
+                    {
+                        Items = _mapper.Map<List<TaskReadResource>>(tasks),
+                        TotalCount = totalCount
+                    };
+                }) ?? new PagedResult<TaskReadResource>();
         }
 
         public async Task<List<TaskReadResource>> CreateAsync(
@@ -87,16 +129,35 @@ namespace core.Services
 
             await _taskRepository.SaveAsync();
 
+            if (!string.IsNullOrEmpty(userId))
+                InvalidateUserCache(userId);
+
             return _mapper.Map<List<TaskReadResource>>(createdTasks);
         }
 
         public async Task<TaskReadResource?> GetByIdAsync(int id)
         {
-            var task = await GetUserTaskAsync(id);
+            var userId = _currentUserService.UserId;
 
-            return task == null
-                ? null
-                : _mapper.Map<TaskReadResource>(task);
+            if (string.IsNullOrEmpty(userId))
+                return null;
+
+            var cacheVersion = GetUserCacheVersion(userId);
+            var cacheKey =
+                $"Tasks:Details:{userId}:{cacheVersion}:{id}";
+
+            return await _memoryCache.GetOrCreateAsync(
+                cacheKey,
+                async entry =>
+                {
+                    entry.AbsoluteExpirationRelativeToNow = CacheDuration;
+
+                    var task = await GetUserTaskAsync(id);
+
+                    return task == null
+                        ? null
+                        : _mapper.Map<TaskReadResource>(task);
+                });
         }
 
         public async Task<bool> UpdateAsync(
@@ -113,6 +174,8 @@ namespace core.Services
             _taskRepository.Update(task);
             await _taskRepository.SaveAsync();
 
+            InvalidateUserCache(task.UserId);
+
             return true;
         }
 
@@ -125,6 +188,8 @@ namespace core.Services
 
             _taskRepository.Delete(task);
             await _taskRepository.SaveAsync();
+
+            InvalidateUserCache(task.UserId);
 
             return true;
         }
