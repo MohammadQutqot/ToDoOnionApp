@@ -128,5 +128,22 @@ namespace core.Services
 
             return true;
         }
+
+        public async Task<List<TaskItem>> GetTasksForExportAsync(
+            TaskFilterResource filter)
+        {
+            var userId = _currentUserService.UserId;
+
+            if (string.IsNullOrEmpty(userId))
+                return new List<TaskItem>();
+
+            var tasks = await _taskRepository.GetTasksForExportAsync(
+                userId,
+                filter.Title,
+                filter.IsCompleted,
+                filter.SortBy);
+
+            return tasks.ToList();
+        }
     }
 }

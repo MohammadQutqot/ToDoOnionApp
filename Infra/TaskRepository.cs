@@ -22,6 +22,37 @@ namespace Infra
             int pageNumber,
             int pageSize)
         {
+            var query = BuildTasksQuery(userId, title, isCompleted, sortBy);
+
+            var totalCount = await query.CountAsync();
+
+            var items = await query
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return (items, totalCount);
+        }
+
+        public async Task<IReadOnlyList<TaskItem>> GetTasksForExportAsync(
+            string userId,
+            string? title,
+            bool? isCompleted,
+            string? sortBy)
+        {
+            return await BuildTasksQuery(userId, title, isCompleted, sortBy)
+                .Include(t => t.Category)
+                .Include(t => t.TaskTags)
+                    .ThenInclude(tt => tt.Tag)
+                .ToListAsync();
+        }
+
+        private IQueryable<TaskItem> BuildTasksQuery(
+            string userId,
+            string? title,
+            bool? isCompleted,
+            string? sortBy)
+        {
             var query = _context.Tasks
                 .AsNoTracking()
                 .Where(t => t.UserId == userId);
@@ -36,8 +67,6 @@ namespace Infra
                 query = query.Where(t => t.IsCompleted == isCompleted.Value);
             }
 
-            var totalCount = await query.CountAsync();
-
             query = sortBy?.ToLower() switch
             {
                 "title" => query.OrderBy(t => t.Title),
@@ -47,12 +76,7 @@ namespace Infra
                 _ => query.OrderBy(t => t.Id)
             };
 
-            var items = await query
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
-
-            return (items, totalCount);
+            return query;
         }
     }
 }

@@ -15,5 +15,7 @@ namespace core.Interfaces
         Task<bool> UpdateAsync(int id, TaskUpdateResource updateResource);
 
         Task<bool> DeleteAsync(int id);
+
+        Task<List<TaskItem>> GetTasksForExportAsync(TaskFilterResource filter);
     }
 }
