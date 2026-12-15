@@ -1,5 +1,6 @@
 ﻿
 using core.Interfaces;
+using core.Specifications;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infra
@@ -23,6 +24,73 @@ namespace Infra
         public async Task<T?> GetByIdAsync(int id)
         {
             return await _dbSet.FindAsync(id);
+        }
+
+        public async Task<List<T>> GetAsync(ISpecification<T> specification)
+        {
+            return await ApplySpecification(specification).ToListAsync();
+        }
+
+        public async Task<T?> GetFirstOrDefaultAsync(
+            ISpecification<T> specification)
+        {
+            return await ApplySpecification(specification)
+                .FirstOrDefaultAsync();
+        }
+
+        public async Task<int> CountAsync(ISpecification<T> specification)
+        {
+            var query = _dbSet.AsQueryable();
+
+            if (specification.Criteria != null)
+            {
+                query = query.Where(specification.Criteria);
+            }
+
+            return await query.CountAsync();
+        }
+
+        private IQueryable<T> ApplySpecification(
+            ISpecification<T> specification)
+        {
+            IQueryable<T> query = _dbSet;
+
+            if (specification.AsNoTracking)
+            {
+                query = query.AsNoTracking();
+            }
+
+            if (specification.Criteria != null)
+            {
+                query = query.Where(specification.Criteria);
+            }
+
+            query = specification.Includes.Aggregate(
+                query,
+                (current, include) => current.Include(include));
+
+            query = specification.IncludeStrings.Aggregate(
+                query,
+                (current, include) => current.Include(include));
+
+            if (specification.OrderBy != null)
+            {
+                query = query.OrderBy(specification.OrderBy);
+            }
+            else if (specification.OrderByDescending != null)
+            {
+                query = query.OrderByDescending(
+                    specification.OrderByDescending);
+            }
+
+            if (specification.IsPagingEnabled)
+            {
+                query = query
+                    .Skip(specification.Skip!.Value)
+                    .Take(specification.Take!.Value);
+            }
+
+            return query;
         }
 
         public async Task AddAsync(T entity)
